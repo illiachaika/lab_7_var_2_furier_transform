@@ -1,0 +1,1 @@
+# lab_7_var_2_furier_transform
