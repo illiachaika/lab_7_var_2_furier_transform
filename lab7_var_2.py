@@ -2,6 +2,8 @@ import numpy as np
 
 import matplotlib.pyplot as plt
 
+import timeit
+
 # Глобальні налаштування стилю звіту
 plt.rcParams["figure.figsize"] = (12.5, 8.5)
 plt.rcParams["font.size"] = 10
@@ -18,10 +20,9 @@ noise = rng.normal(0, 0.15, 256)
 x = ideal_x + noise
 
 np.savez("signal_data.npz", t=t_array, x=x)
-load = np.load("signal_data.npz")
-print(load["t"][np.r_[0:20,-3:0]], "\n\n", load["x"][0:20])
-print("Перевірка функцій np.savez, np.load")
-
+with np.load("signal_data.npz") as load:
+    print(f't_loaded==t?: {np.array_equal(t_array,load["t"])}',
+      f'x_loaded==x?: {np.array_equal(x,load["x"])}')
 
 def dft_matrix(x: np.ndarray) -> np.ndarray:
     """Еталон векторизованого прямого ДПФ без циклів (через Broadcasting)."""
@@ -59,3 +60,15 @@ def fft_recursive(x: np.ndarray) -> np.ndarray:
     factor = np.exp(-2j * np.pi * np.arange(N // 2) / N) * odd
 
     return np.concatenate([even + factor, even - factor])
+
+
+T_1, N_test = 1, 1024
+t_1024 = np.linspace(0, T_1, N_test, endpoint=False)
+rng = np.random.default_rng(seed=2)
+noise_2 = rng.normal(0, 0.15, N_test)
+x_1024 = np.maximum(0, 5.0 * np.sin(2 * np.pi * 4 * t_1024)) + noise_2
+t_direct = timeit.timeit(lambda: dft_matrix(x_1024),number=100) / 100 * 1000
+t_fft = timeit.timeit(lambda: fft_recursive(x_1024),number=100) / 100 * 1000
+print(f"Прискорення у {t_direct/t_fft:.4f}")
+print(f"Mean time of FFT over 100 runs: {t_fft:.4f}ms")
+print(f"Mean time of DFT over 100 runs: {t_direct:.4f}ms")
