@@ -11,6 +11,7 @@ plt.rcParams["axes.grid"] = True
 plt.rcParams["grid.linestyle"] = ":"
 plt.rcParams["grid.alpha"] = 0.7
 
+#Base arrays
 T, N = 1, 256
 t_array = np.linspace(0, T, N, endpoint=False)
 ideal_x = np.maximum(0, 5.0 * np.sin(2 * np.pi * 4 * t_array))
@@ -19,10 +20,12 @@ rng = np.random.default_rng(seed=2)
 noise = rng.normal(0, 0.15, 256)
 x = ideal_x + noise
 
+#Checking out np.savez and np.load
 np.savez("signal_data.npz", t=t_array, x=x)
 with np.load("signal_data.npz") as load:
     print(f't_loaded==t?: {np.array_equal(t_array,load["t"])}',
       f'x_loaded==x?: {np.array_equal(x,load["x"])}')
+
 
 def dft_matrix(x: np.ndarray) -> np.ndarray:
     """Еталон векторизованого прямого ДПФ без циклів (через Broadcasting)."""
@@ -31,6 +34,7 @@ def dft_matrix(x: np.ndarray) -> np.ndarray:
     k = n.reshape((N, 1))
     W = np.exp(-2j * np.pi * k * n / N)
     return W @ x
+
 
 def idft_approx(X: np.ndarray, M: int) -> np.ndarray:
     """Відновлення дійсного сигналу за першими M гармоніками."""
@@ -62,6 +66,7 @@ def fft_recursive(x: np.ndarray) -> np.ndarray:
     return np.concatenate([even + factor, even - factor])
 
 
+#Execution time comparison of DFT and FFT
 T_1, N_test = 1, 1024
 t_1024 = np.linspace(0, T_1, N_test, endpoint=False)
 rng = np.random.default_rng(seed=2)
@@ -72,3 +77,23 @@ t_fft = timeit.timeit(lambda: fft_recursive(x_1024),number=100) / 100 * 1000
 print(f"Прискорення у {t_direct/t_fft:.4f}")
 print(f"Mean time of FFT over 100 runs: {t_fft:.4f}ms")
 print(f"Mean time of DFT over 100 runs: {t_direct:.4f}ms")
+dft_x_t = dft_matrix(x_1024)
+fft_x_t = fft_recursive(x_1024)
+ideal = np.fft.fft(x_1024)
+fft_mark = np.allclose(fft_x_t, ideal)
+dft_mark = np.allclose(dft_x_t, ideal)
+print(f'fft==np_fft?:{fft_mark}')
+print(f'dft==np_fft?:{dft_mark}')
+
+
+#RMSE
+def rmse(x: np.ndarray, x_rec: np.ndarray) -> float:
+    return float(np.sqrt(np.mean((x - x_rec) ** 2)))
+
+x_fft = fft_recursive(x)
+rmse_list = [rmse(idft_approx(x_fft, M), x) for M in range(1, N//2+1)]
+
+rmse_arr = np.array(rmse_list)
+rmse_max = 0.20
+M_opt=np.where(rmse_arr <= rmse_max)[0][0]+1
+
