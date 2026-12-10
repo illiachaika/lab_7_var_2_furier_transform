@@ -52,4 +52,10 @@ def fft_recursive(x: np.ndarray) -> np.ndarray:
     # TODO: Реалізувати базовий випадок (N <= 1) та рекурсивне розбиття на x[::2] і x[1::2]
     N = x.size
     if N<=1:
-    pass
+        return x.astype(np.complex128)
+    
+    even = fft_recursive(x[::2])
+    odd = fft_recursive(x[1::2])
+    factor = np.exp(-2j * np.pi * np.arange(N // 2) / N) * odd
+
+    return np.concatenate([even + factor, even - factor])
