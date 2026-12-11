@@ -17,7 +17,7 @@ t_array = np.linspace(0, T, N, endpoint=False)
 ideal_x = np.maximum(0, 5.0 * np.sin(2 * np.pi * 4 * t_array))
 
 rng = np.random.default_rng(seed=2)
-noise = rng.normal(0, 0.15, 256)
+noise = rng.normal(0, 0.15, N)
 x = ideal_x + noise
 
 #Checking out np.savez and np.load
@@ -85,7 +85,6 @@ dft_mark = np.allclose(dft_x_t, ideal)
 print(f'fft==np_fft?:{fft_mark}')
 print(f'dft==np_fft?:{dft_mark}')
 
-
 #RMSE
 def rmse(x: np.ndarray, x_rec: np.ndarray) -> float:
     return float(np.sqrt(np.mean((x - x_rec) ** 2)))
@@ -97,3 +96,108 @@ rmse_arr = np.array(rmse_list)
 rmse_max = 0.20
 M_opt=np.where(rmse_arr <= rmse_max)[0][0]+1
 
+#Plot 
+mosaic = [
+    ["time", "time"],
+    ["spec", "rmse"],
+    ["spec", "hist"],
+        ]
+fig, axs = plt.subplot_mosaic(mosaic, figsize=(13, 9), layout="constrained")
+fig.suptitle("Результати спектрального аналізу сигналу (Варіант №2)", fontsize=14, fontweight="bold")
+#Base signal
+M1, M2 = 4, 12
+xr_1 = idft_approx(x_fft, M1)
+xr_2 = idft_approx(x_fft, M2)
+xr_opt = idft_approx(x_fft, M_opt)
+axs["time"].plot(t_array, x, linestyle="-", linewidth=0.8, color="gray", alpha=0.6, zorder=1,
+                 label="Виміри датчика (зі шумом)")
+axs["time"].plot(t_array, xr_1, linestyle="--", linewidth=1.6, color="tab:red", zorder=2,
+                 label=f"$M_1 = {M1}$ (RMSE = {rmse_arr[M1 - 1]:.2f} В)")
+axs["time"].plot(t_array, xr_2, linestyle="-.", linewidth=1.6, color="tab:orange", zorder=3,
+                 label=f"$M_2 = {M2}$ (RMSE = {rmse_arr[M2 - 1]:.2f} В)")
+axs["time"].plot(t_array, xr_opt, linestyle="-", linewidth=2.0, color="tab:blue", zorder=4,
+                 label=f"$M_{{opt}} = {M_opt}$ (RMSE = {rmse_arr[M_opt - 1]:.2f} В)")
+
+axs["time"].set_title("Часова область: виміряний сигнал та апроксимація рядом Фур'є")
+axs["time"].set_xlabel("Час $t$, с")
+axs["time"].set_ylabel("Напруга $U$, В")
+axs["time"].legend(loc="upper right", ncol=2, frameon=True)
+
+#Amplitude - frequancy 
+
+A_ar = np.abs(x_fft[: N // 2 + 1]) / N
+A_ar[1:-1] *= 2
+fr= N / T
+freqs = np.arange(N // 2 + 1) * (1 / T)
+
+k_main = int(np.argmax(A_ar[1:])) + 1
+f_main, a_main = freqs[k_main], A_ar[k_main]
+
+axs["spec"].bar(freqs,A_ar, color="lightblue", width=1, edgecolor='black', linewidth=0.5)
+axs["spec"].set_xlim(-1, fr//2 + 1)
+axs["spec"].set_ylim(0, A_ar.max()*1.2)
+axs["spec"].set_title(f"Амплітудний спектр сигналу (0-{int(fr // 2)} Гц)")
+axs["spec"].set_xlabel("Частота $f$, Гц")
+axs["spec"].set_ylabel("Амплітуда $A$, В")
+
+axs["spec"].annotate(
+    f"$f_1 = {f_main:.0f}$ Гц\n($A = {a_main:.2f}$ В)",
+    xy=(f_main, a_main),
+    xytext=(f_main + 16, a_main * 0.92),
+    arrowprops=dict(arrowstyle="->", color="black", lw=1.2),
+    fontweight="bold",
+                    )
+text = (
+    f"Верифікація та швидкодія (N = {N_test}):\n"
+    f"• Збіг ДПФ з np.fft.fft: {dft_mark}\n"
+    f"• Збіг ШПФ з np.fft.fft: {fft_mark}\n"
+    f"• Час ДПФ: {t_direct:.2f} мс | ШПФ: {t_fft:.2f} мс\n"
+    f"• Прискорення ШПФ: {t_direct / t_fft:.2f}×"
+        )
+
+axs["spec"].text(
+    0.95, 0.95, text,
+    transform=axs["spec"].transAxes,
+    horizontalalignment="right",
+    verticalalignment="top",
+    fontsize=9,
+    bbox=dict(boxstyle="round,pad=0.5", facecolor="white", edgecolor="lightgray", alpha=0.92),
+                )
+
+# RMSE curve
+M_values = np.arange(1, N // 2 + 1)
+axs["rmse"].plot(M_values, rmse_arr, color="tab:blue", linewidth=1.8, label="RMSE(M)")
+axs["rmse"].axhline(rmse_max, color="crimson", linestyle="--", linewidth=1.3, label=f"Поріг ({rmse_max:.2f} В)")
+axs["rmse"].scatter([M_opt], [rmse_arr[M_opt - 1]], color="crimson", zorder=5, s=45)
+axs["rmse"].set_yscale("log")
+axs["rmse"].set_title("Похибка апроксимації залежно від кількості гармонік")
+axs["rmse"].set_xlabel("Кількість гармонік $M$")
+axs["rmse"].set_ylabel("RMSE, В (log)")
+axs["rmse"].legend(loc="lower left", frameon=True)
+
+axs["rmse"].annotate(
+    f"$M_{{opt}} = {M_opt}$\n(RMSE = {rmse_arr[M_opt - 1]:.4f} В)",
+    xy=(M_opt, rmse_arr[M_opt - 1]),
+    xytext=(M_opt + 16, 1e-4),
+    arrowprops=dict(arrowstyle="->", color="crimson", lw=1.2),
+    color="crimson",
+    fontweight="bold",
+    bbox=dict(boxstyle="round,pad=0.35", facecolor="mistyrose", edgecolor="crimson", alpha=0.85),
+)
+
+#Histogram
+e = x - xr_opt
+mu_e, sigma_e = np.mean(e), np.std(e)
+e_grid = np.linspace(e.min() - 0.05, e.max() + 0.05, 200)
+norm = (1.0 / (sigma_e * np.sqrt(2 * np.pi))) * np.exp(-0.5 * ((e_grid - mu_e) / sigma_e) ** 2)
+
+axs["hist"].hist(e, bins=18, density=True, color="deepskyblue", edgecolor="white", alpha=0.85, label="Залишки $e$")
+axs["hist"].plot(e_grid, norm, color="crimson", linewidth=2.0, label=f"$N(0, {sigma_e:.2f}^2)$")
+axs["hist"].set_title(f"Розподіл залишків при $M_{{opt}} = {M_opt}$")
+axs["hist"].set_xlabel("Залишок $e$, В")
+axs["hist"].set_ylabel("Щільність")
+axs["hist"].legend(loc="upper right", frameon=True)
+
+#Fig_saving
+fig.savefig("fourier_analysis_report.png", dpi=300, bbox_inches="tight")
+plt.show()
